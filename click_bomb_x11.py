@@ -26,6 +26,8 @@ ACCENT_DIM = "#7a1a15"
 TEXT_DIM   = "#9a9a9a"
 BTN_BG     = "#2f2f2f"
 BTN_ACTIVE = "#3d3d3d"
+GREEN_BG   = "#2e7d32"
+GREEN_ACT  = "#43a047"
 
 
 # ---------- X11 helpers ----------
@@ -218,7 +220,6 @@ class ClickBombApp:
         self.countdown_panel, self.cd_spinners = self._make_timer_panel(
             "COUNTDOWN (HH:MM:SS)", (0, 0, 10), hours_max=99, mode_key="countdown")
 
-        # Seed target time from current wall clock (seconds forced to 00)
         now = datetime.now()
         self.settime_panel, self.st_spinners = self._make_timer_panel(
             "TARGET TIME (HH:MM:SS)", (now.hour, now.minute, 0),
@@ -292,11 +293,24 @@ class ClickBombApp:
                                   bg=DARK_BG, fg=ACCENT,
                                   font=("Monospace", 44, "bold"))
         self.big_timer.pack(pady=10)
-        self.armed_info = tk.Label(inner, text="",
+
+        # Info row: [coords / status label] [Test button]
+        self.armed_info_row = tk.Frame(inner, bg=DARK_BG)
+        self.armed_info_row.pack()
+        self.armed_info = tk.Label(self.armed_info_row, text="",
                                    bg=DARK_BG, fg=TEXT_DIM,
                                    font=("Sans", 9), justify="center",
                                    wraplength=340)
-        self.armed_info.pack()
+        self.armed_info.pack(side="left")
+
+        self.test_btn = tk.Button(
+            self.armed_info_row, text="Test", command=self.test_target,
+            bg=GREEN_BG, fg="#ffffff",
+            activebackground=GREEN_ACT, activeforeground="#ffffff",
+            relief="flat", bd=0, highlightthickness=0,
+            font=("Sans", 7, "bold"), padx=6, pady=1,
+            cursor="hand2", takefocus=0)
+        # Intentionally not packed yet — shown only once coords are captured.
 
         tk.Button(inner, text="✕  Cancel",
                   command=self.cancel_armed,
@@ -368,11 +382,13 @@ class ClickBombApp:
         self.armed_status.config(text="POSITION MOUSE")
         self.armed_info.config(
             text="Move the cursor to the target workspace and position.")
+        self.test_btn.pack_forget()
         self._arming_tick(3)
 
     def cancel_armed(self):
         self._clear_after_ids()
         self.armed_frame.place_forget()
+        self.test_btn.pack_forget()
         self.arm_btn.configure(state="normal")
         self.big_timer.config(text="00:00:00")
         self.status_var.set("Set, then click ARM!")
@@ -408,6 +424,9 @@ class ClickBombApp:
         self.armed_status.config(text="ARMED")
         self.armed_info.config(
             text=f"Workspace {self.saved_ws} • ({self.saved_x}, {self.saved_y})")
+        # Reveal the Test button now that there is something to test
+        if not self.test_btn.winfo_manager():
+            self.test_btn.pack(side="left", padx=(8, 0))
 
         remaining_ms = max(0, int((self.target_ts - time.time()) * 1000))
         self._update_display()
@@ -420,6 +439,20 @@ class ClickBombApp:
             self._tick_id = self.root.after(100, self._update_display)
         else:
             self._tick_id = None
+
+    # ------------------------------------------------------------------
+    # Test (preview without clicking)
+    # ------------------------------------------------------------------
+    def test_target(self):
+        """Jump to the saved workspace + coords without clicking."""
+        if self.saved_ws is None or self.saved_x is None:
+            return
+        try:
+            run_cmd(["xdotool", "set_desktop", str(self.saved_ws)])
+            run_cmd(["xdotool", "mousemove",
+                     str(self.saved_x), str(self.saved_y)])
+        except Exception as exc:
+            self._show_error(exc)
 
     # ------------------------------------------------------------------
     # Final sequence
@@ -454,6 +487,7 @@ class ClickBombApp:
         try: self.root.deiconify()
         except Exception: pass
         self.armed_frame.place_forget()
+        self.test_btn.pack_forget()
         self.arm_btn.configure(state="normal")
         self.big_timer.config(text="00:00:00")
         self.status_var.set(f"Error: {exc}")

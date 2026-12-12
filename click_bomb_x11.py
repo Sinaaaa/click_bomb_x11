@@ -12,7 +12,7 @@ import sys
 import time
 import tkinter as tk
 from tkinter import messagebox
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # ---------- Theme ----------
 DARK_BG    = "#161616"
@@ -294,7 +294,6 @@ class ClickBombApp:
                                   font=("Monospace", 44, "bold"))
         self.big_timer.pack(pady=10)
 
-        # Info row: [coords / status label] [Test button]
         self.armed_info_row = tk.Frame(inner, bg=DARK_BG)
         self.armed_info_row.pack()
         self.armed_info = tk.Label(self.armed_info_row, text="",
@@ -310,7 +309,6 @@ class ClickBombApp:
             relief="flat", bd=0, highlightthickness=0,
             font=("Sans", 7, "bold"), padx=6, pady=1,
             cursor="hand2", takefocus=0)
-        # Intentionally not packed yet — shown only once coords are captured.
 
         tk.Button(inner, text="✕  Cancel",
                   command=self.cancel_armed,
@@ -367,14 +365,7 @@ class ClickBombApp:
                 messagebox.showerror("Click Bomb X11",
                                      "Countdown must be greater than zero.")
                 return
-        else:
-            h, m, s = (sp.get() for sp in self.st_spinners)
-            now = datetime.now()
-            if now.replace(hour=h, minute=m, second=s, microsecond=0) <= now:
-                messagebox.showerror(
-                    "Click Bomb X11",
-                    "Target time is in the past. Choose a future time.")
-                return
+        # Set-time mode: always accepted. Past-today times roll over to tomorrow.
 
         self.arm_btn.configure(state="disabled")
         self.armed_frame.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -414,17 +405,21 @@ class ClickBombApp:
                 h, m, s = (sp.get() for sp in self.st_spinners)
                 now = datetime.now()
                 target_dt = now.replace(hour=h, minute=m, second=s, microsecond=0)
+                # If the chosen time already passed today, roll over to tomorrow.
                 if target_dt <= now:
-                    raise ValueError("Target time has already passed.")
+                    target_dt += timedelta(days=1)
                 self.target_ts = target_dt.timestamp()
         except Exception as exc:
             self._show_error(exc)
             return
 
         self.armed_status.config(text="ARMED")
-        self.armed_info.config(
-            text=f"Workspace {self.saved_ws} • ({self.saved_x}, {self.saved_y})")
-        # Reveal the Test button now that there is something to test
+        info = f"Workspace {self.saved_ws} • ({self.saved_x}, {self.saved_y})"
+        if self.mode.get() == "settime":
+            target_dt = datetime.fromtimestamp(self.target_ts)
+            if target_dt.date() > datetime.now().date():
+                info += "  •  Tomorrow"
+        self.armed_info.config(text=info)
         if not self.test_btn.winfo_manager():
             self.test_btn.pack(side="left", padx=(8, 0))
 
